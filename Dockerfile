@@ -28,4 +28,8 @@ USER mcp
 ENV PYTHONPATH=/app/src
 
 EXPOSE 8000
+
+HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 \
+  CMD python -c "import socket; s=socket.socket(); s.settimeout(3); s.connect(('127.0.0.1', 8000)); s.close()" || exit 1
+
 CMD ["python", "-m", "odoo_mcp"]

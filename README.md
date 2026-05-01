@@ -1,5 +1,7 @@
 # odoo-mcp
 
+[![CI](https://github.com/Hexclad-Security/odoo-mcp/actions/workflows/ci.yml/badge.svg)](https://github.com/Hexclad-Security/odoo-mcp/actions/workflows/ci.yml)
+
 Multi-tenant [Model Context Protocol](https://modelcontextprotocol.io) server for Odoo. One container serves any number of Odoo tenants — each request carries the target tenant's connection details as headers, injected upstream by your gateway (e.g. LiteLLM virtual keys).
 
 ## How it works
@@ -35,13 +37,29 @@ Write (requires `X-Odoo-Allow-Writes: true`):
 ## Deploy
 
 ```bash
-git clone https://github.com/Hexclad-Security/odoo-mcp.git
-cd odoo-mcp
+git clone https://github.com/Hexclad-Security/odoo-mcp.git /opt/mcp-servers/odoo-mcp
+cd /opt/mcp-servers/odoo-mcp
 cp .env.example .env
 docker compose up -d --build
 ```
 
-The compose file joins two external networks (`mcp-backplane`, `odoo-network`) — create them first or edit the file to suit your topology.
+The compose file joins two external networks (`mcp-backplane`, `odoo-network`) — create them first or edit the file to suit your topology:
+
+```bash
+docker network create mcp-backplane
+# odoo-network is created by your odoo-erp stack
+```
+
+The image bakes its dependencies — the container does **not** `pip install` on startup. Rebuild with `docker compose up -d --build` after pulling. Container exposes port 8000 internally; expose it via your gateway, not directly.
+
+### Migrating from a previous deployment
+
+If you're replacing an older `mcp-odoo` service that bind-mounted source from `/opt/mcp-servers/mcp-odoo-multi/`:
+
+1. Stop the old service: `docker compose stop mcp-odoo && docker compose rm -f mcp-odoo`.
+2. Drop `NEXUS_REGISTRY_DSN` and `NEXUS_MASTER_KEY` from your env file — this server doesn't use them.
+3. Either replace the old `mcp-odoo` block in your existing compose with the one in this repo, or run this repo as its own compose project on the same external networks.
+4. `docker compose up -d --build`.
 
 ## Local development
 
