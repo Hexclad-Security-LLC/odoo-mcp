@@ -15,7 +15,7 @@ Internal notes for future Claude Code sessions on this repo.
 - `src/odoo_mcp/odoo/client.py` — JSON-RPC `execute_kw` + Odoo fault → typed exception mapping.
 - `src/odoo_mcp/odoo/errors.py` — `OdooError` hierarchy.
 - `src/odoo_mcp/tools/read.py` — read-only tools (always registered).
-- `src/odoo_mcp/tools/write.py` — write tools (registered always; per-call header gate).
+- `src/odoo_mcp/tools/write.py` — write tools (always registered; each call checks `X-Odoo-Allow-Writes` and raises `WritesNotAllowedError` if not enabled).
 - `src/odoo_mcp/server.py` — `FastMCP` instance + `mcp.run(transport="streamable-http")`.
 
 ## Conventions

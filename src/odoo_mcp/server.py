@@ -5,6 +5,7 @@ from .logging_setup import configure
 from .odoo.client import OdooClient
 from .odoo.session import SessionPool
 from .tools import read as read_tools
+from .tools import write as write_tools
 
 
 def build(settings: Settings | None = None) -> FastMCP:
@@ -16,6 +17,7 @@ def build(settings: Settings | None = None) -> FastMCP:
     client = OdooClient(pool)
 
     read_tools.register(mcp, client)
+    write_tools.register(mcp, client)
 
     log.info(
         "server configured",

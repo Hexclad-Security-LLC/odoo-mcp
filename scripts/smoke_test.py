@@ -8,6 +8,10 @@ Usage:
   ODOO_USER=user@example.com \\
   ODOO_PASSWORD=... \\
   python scripts/smoke_test.py
+
+Set ODOO_ALLOW_WRITES=true to additionally exercise create/unlink against
+res.partner (creates a row called 'odoo-mcp smoke test' and immediately
+deletes it).
 """
 
 import asyncio
@@ -63,6 +67,35 @@ async def main():
             },
         )
         print("Result:", result.content)
+
+        if ALLOW_WRITES.lower() == "true":
+            print("\nWrite path enabled — creating + deleting a throwaway res.partner...")
+            created = await session.call_tool(
+                "create",
+                {"model": "res.partner", "vals": {"name": "odoo-mcp smoke test"}},
+            )
+            print("Created:", created.content)
+
+            new_id = _extract_int(created.content)
+            if new_id is not None:
+                deleted = await session.call_tool(
+                    "unlink",
+                    {"model": "res.partner", "ids": [new_id]},
+                )
+                print("Deleted:", deleted.content)
+
+
+def _extract_int(content) -> int | None:
+    """FastMCP wraps tool results as TextContent. Pull the int out."""
+    for item in content or []:
+        text = getattr(item, "text", None)
+        if text is None:
+            continue
+        try:
+            return int(text)
+        except ValueError:
+            continue
+    return None
 
 
 if __name__ == "__main__":
