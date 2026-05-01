@@ -1,0 +1,34 @@
+[project]
+name = "odoo-mcp"
+version = "0.1.0"
+description = "Multi-tenant Odoo MCP server (header-driven)."
+readme = "README.md"
+requires-python = ">=3.12"
+license = { text = "MIT" }
+dependencies = [
+    "mcp>=1.2",
+    "requests>=2.32",
+    "python-json-logger>=2.0",
+]
+
+[project.scripts]
+odoo-mcp = "odoo_mcp.__main__:main"
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/odoo_mcp"]
+
+[tool.uv]
+dev-dependencies = [
+    "pytest>=8",
+    "pytest-mock>=3.12",
+    "ruff>=0.6",
+]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src"]
+addopts = "-q"
