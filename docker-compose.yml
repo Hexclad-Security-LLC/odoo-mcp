@@ -1,0 +1,18 @@
+services:
+  mcp-odoo:
+    build: .
+    container_name: mcp-odoo
+    restart: unless-stopped
+    env_file: .env
+    networks:
+      mcp-backplane:
+        aliases:
+          - mcp-odoo
+      odoo-network: {}
+
+networks:
+  mcp-backplane:
+    external: true
+  odoo-network:
+    external: true
+    name: odoo-erp_odoo-network
