@@ -6,11 +6,12 @@ Internal notes for future Claude Code sessions on this repo.
 
 - **Stateless, header-driven multi-tenant.** No DB, no service tokens, no registry. The upstream gateway (LiteLLM virtual keys) authenticates the caller and injects per-tenant Odoo creds as `X-Odoo-*` headers on every request.
 - **Write tools are gated per-request** by `X-Odoo-Allow-Writes: true`. The gate is a header, not an env flag, so the gateway controls write access per virtual key.
-- **Session+uid cache** keyed by `(hostname, db, user)` with TTL. Auth round-trip avoided across calls.
+- **Session+uid cache** keyed by `(base_url, db, user)` with TTL. Auth round-trip avoided across calls.
+- **`X-Odoo-Hostname` may carry scheme and port** (`http://odoo-web:8069`). `Tenant.base_url` preserves them; bare hostnames default to `https`. Never rebuild URLs from `Tenant.hostname` — that drops the scheme/port.
 
 ## Module map
 
-- `src/odoo_mcp/tenant.py` — pure header parsing, `_derive_db_name`, `Tenant` dataclass.
+- `src/odoo_mcp/tenant.py` — pure header parsing, `normalize_base_url`, `derive_db_name`, `Tenant` dataclass.
 - `src/odoo_mcp/odoo/session.py` — TTL-cached `requests.Session` + uid per tenant tuple.
 - `src/odoo_mcp/odoo/client.py` — JSON-RPC `execute_kw` + Odoo fault → typed exception mapping.
 - `src/odoo_mcp/odoo/errors.py` — `OdooError` hierarchy.

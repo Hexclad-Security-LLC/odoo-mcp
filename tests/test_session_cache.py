@@ -9,7 +9,7 @@ from odoo_mcp.tenant import Tenant
 
 def make_tenant(user: str = "u@x", host: str = "tenant.example.com") -> Tenant:
     return Tenant(
-        hostname=host,
+        base_url=f"https://{host}",
         db_name=f"{host.split('.', 1)[0]}-db",
         user=user,
         password="pw",
