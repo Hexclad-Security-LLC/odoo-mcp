@@ -1,5 +1,7 @@
 from dataclasses import dataclass
-from urllib.parse import urlparse
+from urllib.parse import urlsplit
+
+_DEFAULT_PORTS = {"http": 80, "https": 443}
 
 
 class MissingHeaderError(PermissionError):
@@ -8,11 +10,15 @@ class MissingHeaderError(PermissionError):
 
 @dataclass(frozen=True)
 class Tenant:
-    hostname: str
+    base_url: str
     db_name: str
     user: str
     password: str
     allow_writes: bool
+
+    @property
+    def hostname(self) -> str:
+        return urlsplit(self.base_url).hostname or ""
 
     @property
     def log_tag(self) -> str:
@@ -20,14 +26,24 @@ class Tenant:
 
     @property
     def session_key(self) -> str:
-        return f"{self.hostname}|{self.db_name}|{self.user}"
+        return f"{self.base_url}|{self.db_name}|{self.user}"
 
 
-def normalize_hostname(raw: str) -> str:
-    host = raw.strip().lower()
-    if "://" in host:
-        host = urlparse(host).hostname or host
-    return host.split(":")[0]
+def normalize_base_url(raw: str) -> str:
+    value = raw.strip()
+    if "://" not in value:
+        value = f"https://{value}"
+    parts = urlsplit(value)
+    scheme = parts.scheme.lower()
+    if scheme not in _DEFAULT_PORTS:
+        raise ValueError(f"Unsupported scheme '{parts.scheme}' in X-Odoo-Hostname '{raw}'")
+    host = (parts.hostname or "").lower()
+    if not host:
+        raise ValueError(f"Cannot parse hostname from X-Odoo-Hostname '{raw}'")
+    port = parts.port
+    if port is None or port == _DEFAULT_PORTS[scheme]:
+        return f"{scheme}://{host}"
+    return f"{scheme}://{host}:{port}"
 
 
 def derive_db_name(hostname: str) -> str:
@@ -66,12 +82,12 @@ def from_headers(headers) -> Tenant:
     if missing:
         raise MissingHeaderError(f"Missing required headers: {', '.join(missing)}")
 
-    hostname = normalize_hostname(hostname_raw)
+    base_url = normalize_base_url(hostname_raw)
     if not db_name:
-        db_name = derive_db_name(hostname)
+        db_name = derive_db_name(urlsplit(base_url).hostname or "")
 
     return Tenant(
-        hostname=hostname,
+        base_url=base_url,
         db_name=db_name,
         user=user,
         password=password,

@@ -16,7 +16,7 @@ class OdooClient:
         kwargs: dict | None = None,
     ):
         session, uid = self._pool.get(tenant)
-        url = f"https://{tenant.hostname}/jsonrpc"
+        url = f"{tenant.base_url}/jsonrpc"
         payload = {
             "jsonrpc": "2.0",
             "method": "call",

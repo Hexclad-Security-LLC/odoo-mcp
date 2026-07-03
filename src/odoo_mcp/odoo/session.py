@@ -42,7 +42,7 @@ class SessionPool:
                 return entry.session, entry.uid
 
         session = requests.Session()
-        url = f"https://{tenant.hostname}/jsonrpc"
+        url = f"{tenant.base_url}/jsonrpc"
         uid = self._jsonrpc(
             session,
             url,

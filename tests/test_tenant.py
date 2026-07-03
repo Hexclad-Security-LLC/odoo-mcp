@@ -4,7 +4,7 @@ from odoo_mcp.tenant import (
     MissingHeaderError,
     derive_db_name,
     from_headers,
-    normalize_hostname,
+    normalize_base_url,
     parse_bool,
 )
 
@@ -32,12 +32,31 @@ def test_derive_db_name_empty():
         derive_db_name("")
 
 
-def test_normalize_hostname_strips_url():
-    assert normalize_hostname("https://Bombo.Hexhosted.com:8443/odoo") == "bombo.hexhosted.com"
+@pytest.mark.parametrize(
+    "raw,expected",
+    [
+        ("  Tenant.Example.COM  ", "https://tenant.example.com"),
+        ("https://Bombo.Hexhosted.com:8443/odoo", "https://bombo.hexhosted.com:8443"),
+        ("http://odoo-web:8069", "http://odoo-web:8069"),
+        ("HTTP://Odoo-Web:8069/", "http://odoo-web:8069"),
+        ("odoo-web:8069", "https://odoo-web:8069"),
+        ("https://tenant.example.com:443", "https://tenant.example.com"),
+        ("http://tenant.example.com:80", "http://tenant.example.com"),
+        ("http://tenant.example.com", "http://tenant.example.com"),
+    ],
+)
+def test_normalize_base_url(raw, expected):
+    assert normalize_base_url(raw) == expected
 
 
-def test_normalize_hostname_plain():
-    assert normalize_hostname("  Tenant.Example.COM  ") == "tenant.example.com"
+def test_normalize_base_url_rejects_bad_scheme():
+    with pytest.raises(ValueError, match="scheme"):
+        normalize_base_url("ftp://tenant.example.com")
+
+
+def test_normalize_base_url_rejects_empty_host():
+    with pytest.raises(ValueError):
+        normalize_base_url("https://")
 
 
 @pytest.mark.parametrize(
@@ -59,13 +78,28 @@ def test_from_headers_full():
         }
     )
     t = from_headers(h)
+    assert t.base_url == "https://bombo.hexhosted.com"
     assert t.hostname == "bombo.hexhosted.com"
     assert t.db_name == "custom-db"
     assert t.user == "ops@example.com"
     assert t.password == "s3cret"
     assert t.allow_writes is True
-    assert t.session_key == "bombo.hexhosted.com|custom-db|ops@example.com"
+    assert t.session_key == "https://bombo.hexhosted.com|custom-db|ops@example.com"
     assert t.log_tag == "ops@example.com@bombo.hexhosted.com"
+
+
+def test_from_headers_respects_scheme_and_port():
+    h = Headers(
+        {
+            "X-Odoo-Hostname": "http://odoo-web:8069",
+            "X-Odoo-User": "u@x",
+            "X-Odoo-Password": "pw",
+        }
+    )
+    t = from_headers(h)
+    assert t.base_url == "http://odoo-web:8069"
+    assert t.hostname == "odoo-web"
+    assert t.db_name == "odoo-web-db"
 
 
 def test_from_headers_derives_db_when_missing():
@@ -102,6 +136,7 @@ def test_from_headers_tolerates_url_in_hostname():
         }
     )
     t = from_headers(h)
+    assert t.base_url == "https://tenant.example.com:8443"
     assert t.hostname == "tenant.example.com"
     assert t.db_name == "tenant-db"
 
