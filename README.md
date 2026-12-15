@@ -10,7 +10,7 @@ The server holds no tenant state. Every tool call carries:
 
 | Header                  | Required | Notes                                                                 |
 |-------------------------|----------|-----------------------------------------------------------------------|
-| `X-Odoo-Hostname`       | yes      | Hostname or URL. Scheme and port are respected: `http://odoo-web:8069` connects over plain HTTP on 8069. A bare hostname (`tenant.example.com`) defaults to `https` on 443. Paths are ignored. |
+| `X-Odoo-Hostname`       | yes      | Hostname or URL. Scheme and port are respected: `http://odoo-web:8069` connects over plain HTTP on 8069. A bare hostname (`tenant.example.com`) defaults to `https` on 443. Paths are ignored. Must be allowed by `ODOO_ALLOWED_HOSTS` when that is set: a `host` entry allows any port, a `host:port` entry only that port. |
 | `X-Odoo-Db-Name`        | no       | Defaults to `<first-dns-label>-db`.                                   |
 | `X-Odoo-User`           | yes      | Odoo login.                                                           |
 | `X-Odoo-Password`       | yes      | Plaintext over TLS.                                                   |
