@@ -1,7 +1,9 @@
 import pytest
 
 from odoo_mcp.tenant import (
+    HostNotAllowedError,
     MissingHeaderError,
+    check_host_allowed,
     derive_db_name,
     from_headers,
     normalize_base_url,
@@ -156,3 +158,48 @@ def test_from_headers_missing_required(drop):
     h.pop(drop)
     with pytest.raises(MissingHeaderError, match=drop):
         from_headers(h)
+
+
+# --- ODOO_ALLOWED_HOSTS -------------------------------------------------------
+
+_BASE = {"X-Odoo-User": "u", "X-Odoo-Password": "p"}
+
+
+def test_allowlist_unset_allows_any_host(monkeypatch):
+    monkeypatch.delenv("ODOO_ALLOWED_HOSTS", raising=False)
+    t = from_headers(Headers({**_BASE, "X-Odoo-Hostname": "evil.example.com"}))
+    assert t.hostname == "evil.example.com"
+
+
+def test_allowlist_accepts_listed_host(monkeypatch):
+    monkeypatch.setenv("ODOO_ALLOWED_HOSTS", "odoo-web:8069, other")
+    t = from_headers(Headers({**_BASE, "X-Odoo-Hostname": "http://odoo-web:8069"}))
+    assert t.base_url == "http://odoo-web:8069"
+
+
+def test_allowlist_rejects_unlisted_host(monkeypatch):
+    monkeypatch.setenv("ODOO_ALLOWED_HOSTS", "odoo-web:8069")
+    with pytest.raises(HostNotAllowedError):
+        from_headers(Headers({**_BASE, "X-Odoo-Hostname": "https://attacker.example.com"}))
+
+
+def test_allowlist_rejects_wrong_port(monkeypatch):
+    monkeypatch.setenv("ODOO_ALLOWED_HOSTS", "odoo-web:8069")
+    with pytest.raises(HostNotAllowedError):
+        from_headers(Headers({**_BASE, "X-Odoo-Hostname": "http://odoo-web:9999"}))
+
+
+def test_allowlist_host_without_port_matches_any_port():
+    check_host_allowed("http://odoo-web:8069", ["odoo-web"])
+    check_host_allowed("https://odoo-web", ["odoo-web"])
+
+
+def test_allowlist_default_port_entry():
+    check_host_allowed("https://tenant.example.com", ["tenant.example.com:443"])
+    with pytest.raises(HostNotAllowedError):
+        check_host_allowed("http://tenant.example.com", ["tenant.example.com:443"])
+
+
+def test_allowlist_is_not_a_suffix_match():
+    with pytest.raises(HostNotAllowedError):
+        check_host_allowed("http://odoo-web.attacker.com", ["odoo-web"])

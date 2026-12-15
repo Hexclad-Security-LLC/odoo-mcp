@@ -1,3 +1,4 @@
+import os
 from dataclasses import dataclass
 from urllib.parse import urlsplit
 
@@ -5,6 +6,10 @@ _DEFAULT_PORTS = {"http": 80, "https": 443}
 
 
 class MissingHeaderError(PermissionError):
+    pass
+
+
+class HostNotAllowedError(PermissionError):
     pass
 
 
@@ -53,6 +58,33 @@ def derive_db_name(hostname: str) -> str:
     return f"{label}-db"
 
 
+def allowed_hosts() -> list[str]:
+    """``ODOO_ALLOWED_HOSTS``: comma-separated ``host`` or ``host:port`` entries.
+
+    Unset or empty allows any host (backward compatible). Set it in production so a
+    caller that can inject headers cannot point the server, and the gateway's stored
+    Odoo password, at a host of its choosing.
+    """
+    raw = os.environ.get("ODOO_ALLOWED_HOSTS", "")
+    return [e.strip().lower() for e in raw.split(",") if e.strip()]
+
+
+def check_host_allowed(base_url: str, allowed: list[str]) -> None:
+    if not allowed:
+        return
+    parts = urlsplit(base_url)
+    host = (parts.hostname or "").lower()
+    port = parts.port or _DEFAULT_PORTS[parts.scheme]
+    for entry in allowed:
+        if ":" in entry:
+            e_host, _, e_port = entry.rpartition(":")
+            if e_host == host and e_port == str(port):
+                return
+        elif entry == host:
+            return
+    raise HostNotAllowedError(f"Odoo host '{host}:{port}' is not in ODOO_ALLOWED_HOSTS")
+
+
 def parse_bool(raw: str | None) -> bool:
     return (raw or "").strip().lower() == "true"
 
@@ -83,6 +115,7 @@ def from_headers(headers) -> Tenant:
         raise MissingHeaderError(f"Missing required headers: {', '.join(missing)}")
 
     base_url = normalize_base_url(hostname_raw)
+    check_host_allowed(base_url, allowed_hosts())
     if not db_name:
         db_name = derive_db_name(urlsplit(base_url).hostname or "")
 
