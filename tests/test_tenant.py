@@ -285,6 +285,7 @@ def test_refused_host_is_logged_without_password(monkeypatch, caplog):
         (",", logging.ERROR, "every request will be refused"),
         ('"odoo-web:8069"', logging.ERROR, "will never match"),
         ("http://odoo-web:8069", logging.ERROR, "will never match"),
+        ("odoo-web:abc", logging.ERROR, "will never match"),
     ],
 )
 def test_describe_allowlist(monkeypatch, value, level, needle):
@@ -292,3 +293,8 @@ def test_describe_allowlist(monkeypatch, value, level, needle):
         monkeypatch.setenv("ODOO_ALLOWED_HOSTS", value)
     got_level, message = describe_allowlist()
     assert got_level == level and needle in message
+
+
+def test_repeated_unknown_x_odoo_header_is_refused():
+    with pytest.raises(DuplicateHeaderError):
+        from_headers(_raw([*_FULL, ("x-odoo-extra", "a"), ("X-Odoo-Extra", "b")]))

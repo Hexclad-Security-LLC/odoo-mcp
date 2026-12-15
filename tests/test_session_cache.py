@@ -21,7 +21,7 @@ def _auth_response(uid):
     resp = MagicMock()
     resp.json.return_value = {"result": uid}
     resp.raise_for_status.return_value = None
-    resp.is_redirect = False
+    resp.status_code = 200
     return resp
 
 
@@ -88,9 +88,10 @@ def test_invalidate_drops_entry():
     assert post.call_count == 2
 
 
-def test_authenticate_does_not_follow_redirects():
+@pytest.mark.parametrize("status", [300, 304, 308])
+def test_authenticate_does_not_follow_redirects(status):
     pool = SessionPool(ttl_seconds=60, http_timeout=10)
-    redirect = MagicMock(is_redirect=True, status_code=308)
+    redirect = MagicMock(status_code=status)
     with patch("requests.Session.post", return_value=redirect) as post, pytest.raises(OdooError):
         pool.get(make_tenant())
     assert post.call_args.kwargs["allow_redirects"] is False

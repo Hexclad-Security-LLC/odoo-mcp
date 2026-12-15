@@ -36,8 +36,8 @@ class OdooClient:
             "id": 1,
         }
         r = session.post(url, json=payload, timeout=self._pool._timeout, allow_redirects=False)
-        if r.is_redirect:
-            raise OdooError(f"Odoo answered {r.status_code} with a redirect; not following it")
+        if 300 <= r.status_code < 400:
+            raise OdooError(f"Odoo answered {r.status_code} (3xx); not following it")
         r.raise_for_status()
         data = r.json()
         if "error" in data:

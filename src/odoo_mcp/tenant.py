@@ -113,11 +113,16 @@ def describe_allowlist() -> tuple[int, str]:
     entries = [e.strip().lower() for e in raw.split(",") if e.strip()]
     if not entries:
         return logging.ERROR, "ODOO_ALLOWED_HOSTS lists no hosts: every request will be refused"
-    odd = [e for e in entries if "://" in e or '"' in e or "'" in e or "/" in e]
+    odd = [
+        e
+        for e in entries
+        if "://" in e or '"' in e or "'" in e or "/" in e
+        or (":" in e and not e.rpartition(":")[2].isdigit())
+    ]
     if odd:
         return logging.ERROR, (
             f"ODOO_ALLOWED_HOSTS={','.join(entries)}: entries {odd} contain a scheme, "
-            "quote or path and will never match"
+            "quote, path or non-numeric port and will never match"
         )
     return logging.INFO, f"ODOO_ALLOWED_HOSTS={','.join(entries)}"
 
@@ -132,7 +137,7 @@ def from_headers(headers) -> Tenant:
     raw = getattr(headers, "raw", None)
     if raw is not None:
         names = [k.decode("latin-1").lower() for k, _ in raw]
-        repeated = [n for n in _ODOO_HEADERS if names.count(n.lower()) > 1]
+        repeated = sorted({n for n in names if n.startswith("x-odoo-") and names.count(n) > 1})
         if repeated:
             log.warning("refused: repeated headers %s", ", ".join(repeated))
             raise DuplicateHeaderError(f"Repeated headers: {', '.join(repeated)}")

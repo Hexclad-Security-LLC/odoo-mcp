@@ -22,7 +22,7 @@ def _resp(payload):
     r = MagicMock()
     r.json.return_value = payload
     r.raise_for_status.return_value = None
-    r.is_redirect = False
+    r.status_code = 200
     return r
 
 
@@ -94,12 +94,13 @@ def test_execute_kw_unknown_fault_falls_back_to_base():
         client.execute_kw(t, "res.users", "search", [[]])
 
 
-def test_execute_kw_does_not_follow_redirects():
+@pytest.mark.parametrize("status", [300, 304, 307])
+def test_execute_kw_does_not_follow_redirects(status):
     pool = MagicMock()
     pool.get.return_value = (MagicMock(), 7)
     pool._timeout = 5
     client = OdooClient(pool)
-    redirect = MagicMock(is_redirect=True, status_code=307)
+    redirect = MagicMock(status_code=status)
     session = pool.get.return_value[0]
     session.post.return_value = redirect
     t = Tenant("http://odoo-web:8069", "a-db", "u", "pw", False)
