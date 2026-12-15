@@ -1,6 +1,17 @@
+import logging
 import os
 from dataclasses import dataclass
 from urllib.parse import urlsplit
+
+log = logging.getLogger("odoo_mcp.tenant")
+
+_ODOO_HEADERS = (
+    "X-Odoo-Hostname",
+    "X-Odoo-Db-Name",
+    "X-Odoo-User",
+    "X-Odoo-Password",
+    "X-Odoo-Allow-Writes",
+)
 
 _DEFAULT_PORTS = {"http": 80, "https": 443}
 
@@ -10,6 +21,10 @@ class MissingHeaderError(PermissionError):
 
 
 class HostNotAllowedError(PermissionError):
+    pass
+
+
+class DuplicateHeaderError(PermissionError):
     pass
 
 
@@ -68,6 +83,7 @@ def allowed_hosts() -> list[str]:
     raw = os.environ.get("ODOO_ALLOWED_HOSTS", "")
     entries = [e.strip().lower() for e in raw.split(",") if e.strip()]
     if raw.strip() and not entries:
+        log.warning("refused: ODOO_ALLOWED_HOSTS is set but lists no hosts")
         raise HostNotAllowedError("ODOO_ALLOWED_HOSTS is set but lists no hosts")
     return entries
 
@@ -85,7 +101,25 @@ def check_host_allowed(base_url: str, allowed: list[str]) -> None:
                 return
         elif entry == host:
             return
+    log.warning("refused: Odoo host %s:%s is not in ODOO_ALLOWED_HOSTS", host, port)
     raise HostNotAllowedError(f"Odoo host '{host}:{port}' is not in ODOO_ALLOWED_HOSTS")
+
+
+def describe_allowlist() -> tuple[int, str]:
+    """Startup summary of ODOO_ALLOWED_HOSTS: (logging level, message)."""
+    raw = os.environ.get("ODOO_ALLOWED_HOSTS")
+    if raw is None or not raw.strip():
+        return logging.WARNING, "ODOO_ALLOWED_HOSTS unset: any Odoo host is allowed"
+    entries = [e.strip().lower() for e in raw.split(",") if e.strip()]
+    if not entries:
+        return logging.ERROR, "ODOO_ALLOWED_HOSTS lists no hosts: every request will be refused"
+    odd = [e for e in entries if "://" in e or '"' in e or "'" in e or "/" in e]
+    if odd:
+        return logging.ERROR, (
+            f"ODOO_ALLOWED_HOSTS={','.join(entries)}: entries {odd} contain a scheme, "
+            "quote or path and will never match"
+        )
+    return logging.INFO, f"ODOO_ALLOWED_HOSTS={','.join(entries)}"
 
 
 def parse_bool(raw: str | None) -> bool:
@@ -93,6 +127,16 @@ def parse_bool(raw: str | None) -> bool:
 
 
 def from_headers(headers) -> Tenant:
+    # A gateway that forwards a caller's x-mcp-<server>-x-odoo-* headers next to the
+    # server's static ones sends two copies; .get() would return the caller's.
+    raw = getattr(headers, "raw", None)
+    if raw is not None:
+        names = [k.decode("latin-1").lower() for k, _ in raw]
+        repeated = [n for n in _ODOO_HEADERS if names.count(n.lower()) > 1]
+        if repeated:
+            log.warning("refused: repeated headers %s", ", ".join(repeated))
+            raise DuplicateHeaderError(f"Repeated headers: {', '.join(repeated)}")
+
     def get(name: str) -> str | None:
         v = headers.get(name)
         if v is None:

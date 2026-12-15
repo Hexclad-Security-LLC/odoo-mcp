@@ -5,7 +5,7 @@ from dataclasses import dataclass
 import requests
 
 from ..tenant import Tenant
-from .errors import OdooAuthError
+from .errors import OdooAuthError, OdooError
 
 
 @dataclass
@@ -25,7 +25,9 @@ class SessionPool:
 
     def _jsonrpc(self, session: requests.Session, url: str, params: dict):
         payload = {"jsonrpc": "2.0", "method": "call", "params": params, "id": 1}
-        r = session.post(url, json=payload, timeout=self._timeout)
+        r = session.post(url, json=payload, timeout=self._timeout, allow_redirects=False)
+        if r.is_redirect:
+            raise OdooError(f"Odoo answered {r.status_code} with a redirect; not following it")
         r.raise_for_status()
         data = r.json()
         if "error" in data:

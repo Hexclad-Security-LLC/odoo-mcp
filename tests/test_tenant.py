@@ -1,10 +1,15 @@
+import logging
+
 import pytest
+from starlette.datastructures import Headers as StarletteHeaders
 
 from odoo_mcp.tenant import (
+    DuplicateHeaderError,
     HostNotAllowedError,
     MissingHeaderError,
     check_host_allowed,
     derive_db_name,
+    describe_allowlist,
     from_headers,
     normalize_base_url,
     parse_bool,
@@ -219,3 +224,70 @@ def test_allowlist_default_port_entry():
 def test_allowlist_is_not_a_suffix_match():
     with pytest.raises(HostNotAllowedError):
         check_host_allowed("http://odoo-web.attacker.com", ["odoo-web"])
+
+
+# --- repeated X-Odoo-* headers --------------------------------------------------
+
+_FULL = [
+    ("x-odoo-hostname", "http://odoo-web:8069"),
+    ("x-odoo-db-name", "a-db"),
+    ("x-odoo-user", "u"),
+    ("x-odoo-password", "pw"),
+    ("x-odoo-allow-writes", "false"),
+]
+
+
+def _raw(pairs):
+    return StarletteHeaders(raw=[(k.encode(), v.encode()) for k, v in pairs])
+
+
+def test_single_copy_of_each_header_is_accepted():
+    t = from_headers(_raw(_FULL))
+    assert t.base_url == "http://odoo-web:8069" and t.allow_writes is False
+
+
+@pytest.mark.parametrize("name", [k for k, _ in _FULL])
+def test_repeated_header_in_mixed_case_is_refused(name):
+    pairs = [*_FULL, (name.upper(), "other")]
+    with pytest.raises(DuplicateHeaderError):
+        from_headers(_raw(pairs))
+
+
+@pytest.mark.parametrize("first,second", [("false", "true"), ("true", "false")])
+def test_repeated_allow_writes_refused_in_either_order(first, second):
+    pairs = [p for p in _FULL if p[0] != "x-odoo-allow-writes"]
+    pairs += [("x-odoo-allow-writes", first), ("X-Odoo-Allow-Writes", second)]
+    with pytest.raises(DuplicateHeaderError):
+        from_headers(_raw(pairs))
+
+
+# --- logging --------------------------------------------------------------------
+
+
+def test_refused_host_is_logged_without_password(monkeypatch, caplog):
+    monkeypatch.setenv("ODOO_ALLOWED_HOSTS", "odoo-web:8069")
+    pairs = [("x-odoo-hostname", "https://evil.example.com"), ("x-odoo-user", "u"),
+             ("x-odoo-password", "s3cret-pw")]
+    with caplog.at_level(logging.WARNING, logger="odoo_mcp.tenant"), pytest.raises(
+        HostNotAllowedError
+    ):
+        from_headers(_raw(pairs))
+    assert "evil.example.com:443" in caplog.text
+    assert "s3cret-pw" not in caplog.text
+
+
+@pytest.mark.parametrize(
+    "value,level,needle",
+    [
+        (None, logging.WARNING, "any Odoo host"),
+        ("odoo-web:8069", logging.INFO, "odoo-web:8069"),
+        (",", logging.ERROR, "every request will be refused"),
+        ('"odoo-web:8069"', logging.ERROR, "will never match"),
+        ("http://odoo-web:8069", logging.ERROR, "will never match"),
+    ],
+)
+def test_describe_allowlist(monkeypatch, value, level, needle):
+    if value is not None:
+        monkeypatch.setenv("ODOO_ALLOWED_HOSTS", value)
+    got_level, message = describe_allowlist()
+    assert got_level == level and needle in message

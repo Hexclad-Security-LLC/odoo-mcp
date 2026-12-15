@@ -16,7 +16,9 @@ The server holds no tenant state. Every tool call carries:
 | `X-Odoo-Password`       | yes      | Plaintext over TLS.                                                   |
 | `X-Odoo-Allow-Writes`   | no       | `"true"` enables `create` / `write` / `unlink` / `execute_kw`.        |
 
-**Host allow-list.** Set `ODOO_ALLOWED_HOSTS` (comma-separated `host` or `host:port`, e.g. `odoo-web:8069`) and any `X-Odoo-Hostname` outside it is refused before a connection is made. Unset or blank allows any host; a value that lists no hosts (e.g. `,`) refuses every request. Set it in production: if a caller can ever inject or override `X-Odoo-*` headers at the gateway, this stops it from sending the stored Odoo password to a host it controls.
+Each `X-Odoo-*` header must appear once. A request carrying two copies of any of them, in any letter case, is refused, so a gateway that forwards a caller's copy next to its own static one cannot have the caller's win.
+
+**Host allow-list.** Set `ODOO_ALLOWED_HOSTS` (comma-separated `host` or `host:port`, e.g. `odoo-web:8069`) and any `X-Odoo-Hostname` outside it is refused before a connection is made. Unset, empty or whitespace-only allows any host; a value of only commas refuses every request, and so does a quoted value or one with a scheme (`"odoo-web:8069"`, `http://odoo-web:8069`). The effective list is logged at startup, and every refused host is logged at WARNING with its `host:port` (never the password). Set it in production: if a caller can ever inject or override `X-Odoo-*` headers at the gateway, this stops it from sending the stored Odoo password to a host it controls.
 
 The server caches an authenticated session + uid per `(base URL, db, user)` tuple (TTL `ODOO_SESSION_TTL`, default 30 min) so a flurry of agent calls don't hammer the Odoo auth endpoint.
 
