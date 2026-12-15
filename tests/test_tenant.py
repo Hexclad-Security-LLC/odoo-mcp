@@ -272,7 +272,8 @@ def test_refused_host_is_logged_without_password(monkeypatch, caplog):
         HostNotAllowedError
     ):
         from_headers(_raw(pairs))
-    assert "evil.example.com:443" in caplog.text
+    messages = [r.getMessage() for r in caplog.records]
+    assert messages == ["refused: Odoo host evil.example.com:443 is not in ODOO_ALLOWED_HOSTS"]
     assert "s3cret-pw" not in caplog.text
 
 
