@@ -6,6 +6,7 @@ Internal notes for future Claude Code sessions on this repo.
 
 - **Stateless, header-driven multi-tenant.** No DB, no service tokens, no registry. The upstream gateway (LiteLLM virtual keys) authenticates the caller and injects per-tenant Odoo creds as `X-Odoo-*` headers on every request.
 - **Write tools are gated per-request** by `X-Odoo-Allow-Writes: true`. The gate is a header, not an env flag, so the gateway controls write access per virtual key.
+- **`ODOO_ALLOWED_HOSTS` pins the hosts** `X-Odoo-Hostname` may name (`host` or `host:port`, exact match, no suffix match). Unset allows any. It is the defence if a caller ever overrides the gateway's static headers.
 - **Session+uid cache** keyed by `(base_url, db, user)` with TTL. Auth round-trip avoided across calls.
 - **`X-Odoo-Hostname` may carry scheme and port** (`http://odoo-web:8069`). `Tenant.base_url` preserves them; bare hostnames default to `https`. Never rebuild URLs from `Tenant.hostname` — that drops the scheme/port.
 
