@@ -165,10 +165,26 @@ def test_from_headers_missing_required(drop):
 _BASE = {"X-Odoo-User": "u", "X-Odoo-Password": "p"}
 
 
-def test_allowlist_unset_allows_any_host(monkeypatch):
-    monkeypatch.delenv("ODOO_ALLOWED_HOSTS", raising=False)
+@pytest.mark.parametrize("value", [None, "", "   "])
+def test_allowlist_unset_or_blank_allows_any_host(monkeypatch, value):
+    if value is None:
+        monkeypatch.delenv("ODOO_ALLOWED_HOSTS", raising=False)
+    else:
+        monkeypatch.setenv("ODOO_ALLOWED_HOSTS", value)
     t = from_headers(Headers({**_BASE, "X-Odoo-Hostname": "evil.example.com"}))
     assert t.hostname == "evil.example.com"
+
+
+@pytest.mark.parametrize("value", [",", " , ", ",,,"])
+def test_allowlist_set_but_empty_fails_closed(monkeypatch, value):
+    monkeypatch.setenv("ODOO_ALLOWED_HOSTS", value)
+    with pytest.raises(HostNotAllowedError):
+        from_headers(Headers({**_BASE, "X-Odoo-Hostname": "http://odoo-web:8069"}))
+
+
+def test_allowlist_explicit_port_zero_is_not_the_default_port():
+    with pytest.raises(HostNotAllowedError):
+        check_host_allowed("http://odoo-web:0", ["odoo-web:80"])
 
 
 def test_allowlist_accepts_listed_host(monkeypatch):

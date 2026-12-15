@@ -66,7 +66,10 @@ def allowed_hosts() -> list[str]:
     Odoo password, at a host of its choosing.
     """
     raw = os.environ.get("ODOO_ALLOWED_HOSTS", "")
-    return [e.strip().lower() for e in raw.split(",") if e.strip()]
+    entries = [e.strip().lower() for e in raw.split(",") if e.strip()]
+    if raw.strip() and not entries:
+        raise HostNotAllowedError("ODOO_ALLOWED_HOSTS is set but lists no hosts")
+    return entries
 
 
 def check_host_allowed(base_url: str, allowed: list[str]) -> None:
@@ -74,7 +77,7 @@ def check_host_allowed(base_url: str, allowed: list[str]) -> None:
         return
     parts = urlsplit(base_url)
     host = (parts.hostname or "").lower()
-    port = parts.port or _DEFAULT_PORTS[parts.scheme]
+    port = parts.port if parts.port is not None else _DEFAULT_PORTS[parts.scheme]
     for entry in allowed:
         if ":" in entry:
             e_host, _, e_port = entry.rpartition(":")

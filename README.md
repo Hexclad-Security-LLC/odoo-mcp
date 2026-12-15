@@ -16,7 +16,7 @@ The server holds no tenant state. Every tool call carries:
 | `X-Odoo-Password`       | yes      | Plaintext over TLS.                                                   |
 | `X-Odoo-Allow-Writes`   | no       | `"true"` enables `create` / `write` / `unlink` / `execute_kw`.        |
 
-**Host allow-list.** Set `ODOO_ALLOWED_HOSTS` (comma-separated `host` or `host:port`, e.g. `odoo-web:8069`) and any `X-Odoo-Hostname` outside it is refused before a connection is made. Unset allows any host. Set it in production: if a caller can ever inject or override `X-Odoo-*` headers at the gateway, this stops it from sending the stored Odoo password to a host it controls.
+**Host allow-list.** Set `ODOO_ALLOWED_HOSTS` (comma-separated `host` or `host:port`, e.g. `odoo-web:8069`) and any `X-Odoo-Hostname` outside it is refused before a connection is made. Unset or blank allows any host; a value that lists no hosts (e.g. `,`) refuses every request. Set it in production: if a caller can ever inject or override `X-Odoo-*` headers at the gateway, this stops it from sending the stored Odoo password to a host it controls.
 
 The server caches an authenticated session + uid per `(base URL, db, user)` tuple (TTL `ODOO_SESSION_TTL`, default 30 min) so a flurry of agent calls don't hammer the Odoo auth endpoint.
 
