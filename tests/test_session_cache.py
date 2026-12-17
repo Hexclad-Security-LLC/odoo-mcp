@@ -2,7 +2,7 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
-from odoo_mcp.odoo.errors import OdooAuthError
+from odoo_mcp.odoo.errors import OdooAuthError, OdooError
 from odoo_mcp.odoo.session import SessionPool
 from odoo_mcp.tenant import Tenant
 
@@ -21,6 +21,7 @@ def _auth_response(uid):
     resp = MagicMock()
     resp.json.return_value = {"result": uid}
     resp.raise_for_status.return_value = None
+    resp.status_code = 200
     return resp
 
 
@@ -85,3 +86,12 @@ def test_invalidate_drops_entry():
         _, uid = pool.get(t)
     assert uid == 2
     assert post.call_count == 2
+
+
+@pytest.mark.parametrize("status", [300, 304, 308])
+def test_authenticate_does_not_follow_redirects(status):
+    pool = SessionPool(ttl_seconds=60, http_timeout=10)
+    redirect = MagicMock(status_code=status)
+    with patch("requests.Session.post", return_value=redirect) as post, pytest.raises(OdooError):
+        pool.get(make_tenant())
+    assert post.call_args.kwargs["allow_redirects"] is False

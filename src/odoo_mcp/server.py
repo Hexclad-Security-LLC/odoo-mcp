@@ -4,6 +4,7 @@ from .config import Settings
 from .logging_setup import configure
 from .odoo.client import OdooClient
 from .odoo.session import SessionPool
+from .tenant import describe_allowlist
 from .tools import read as read_tools
 from .tools import write as write_tools
 
@@ -23,6 +24,8 @@ def build(settings: Settings | None = None) -> FastMCP:
         "server configured",
         extra={"tenant": "-", "host": settings.mcp_host, "port": settings.mcp_port},
     )
+    level, message = describe_allowlist()
+    log.log(level, message)
     return mcp
 
 
